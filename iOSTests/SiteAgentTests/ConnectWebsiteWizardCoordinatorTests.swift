@@ -69,13 +69,23 @@ final class ConnectWebsiteWizardCoordinatorTests: XCTestCase {
     func testCancellationResetClearsDraftWithoutTouchingEngineWorkspaces() {
         let engine = AgentEngine()
         let before = engine.workspaces.count
+        let providerBefore = engine.activeProviderID
+        let modelBefore = engine.activeModelID
         let c = ConnectWebsiteWizardCoordinator()
         c.selectedRepository = makeRepo(owner: "a", name: "b", branch: "main")
         c.deployHookDraft = "https://example.com/hook"
+        c.selectedProviderID = "openai"
+        c.selectedModelID = "gpt-5.6-terra"
+        XCTAssertEqual(engine.activeProviderID, providerBefore)
+        XCTAssertEqual(engine.activeModelID, modelBefore)
         c.reset()
         XCTAssertNil(c.selectedRepository)
         XCTAssertTrue(c.deployHookDraft.isEmpty)
+        XCTAssertEqual(c.selectedProviderID, AgentEngine.freeProviderID)
+        XCTAssertNil(c.selectedModelID)
         XCTAssertEqual(engine.workspaces.count, before)
+        XCTAssertEqual(engine.activeProviderID, providerBefore)
+        XCTAssertEqual(engine.activeModelID, modelBefore)
     }
 
     func testExistingWorkspaceDetection() {

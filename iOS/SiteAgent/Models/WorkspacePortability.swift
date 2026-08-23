@@ -69,7 +69,7 @@ struct ProviderConfigurationArchive: Codable, Equatable {
         guard version == Self.currentVersion else {
             throw PortabilityError.unsupportedVersion(version)
         }
-        guard customBaseURL.isEmpty || URL(string: customBaseURL)?.scheme == "https" else {
+        guard customBaseURL.isEmpty || ProviderEndpointPolicy.validatedBaseURL(customBaseURL) != nil else {
             throw PortabilityError.insecureProviderURL
         }
         return self
@@ -87,7 +87,7 @@ enum PortabilityError: LocalizedError {
         case .unsupportedVersion(let version):
             return "This configuration uses unsupported format version \(version)."
         case .insecureProviderURL:
-            return "Custom provider URLs must use HTTPS."
+            return "Custom provider URLs must use HTTPS. Localhost may use HTTP for development."
         case .invalidFilename:
             return "The filename is not safe to store in the shared workspace."
         case .folderUnavailable:

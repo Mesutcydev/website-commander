@@ -123,10 +123,14 @@ final class GitHubAuth {
                 let o = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
 
                 if let token = o["access_token"] as? String {
-                    Keychain.set(token, for: Keychain.githubToken(credentialID: credentialID))
                     // Mark provenance: this token carries the `repo` scope we asked
                     // for, so the UI may truthfully report write access.
-                    Keychain.set("oauth", for: Keychain.githubTokenSource(credentialID: credentialID))
+                    guard Keychain.set(token, for: Keychain.githubToken(credentialID: credentialID)),
+                          Keychain.set("oauth", for: Keychain.githubTokenSource(credentialID: credentialID)) else {
+                        _ = Keychain.set(nil, for: Keychain.githubToken(credentialID: credentialID))
+                        _ = Keychain.set(nil, for: Keychain.githubTokenSource(credentialID: credentialID))
+                        throw OAuthError.secureStorage
+                    }
                     return
                 }
                 switch o["error"] as? String {

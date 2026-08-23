@@ -254,8 +254,8 @@ final class CoreLogicTests: XCTestCase {
     }
 
     func testProviderCapabilitiesUseModelModalities() {
-        XCTAssertTrue(OpenAICompatibleProvider.openAI.capabilities(for: "gpt-5.4").supportsImageInput)
-        XCTAssertTrue(OpenAICompatibleProvider.openAI.capabilities(for: "gpt-5.4").supportsReasoningSummary)
+        XCTAssertTrue(OpenAICompatibleProvider.openAI.capabilities(for: "gpt-5.6").supportsImageInput)
+        XCTAssertTrue(OpenAICompatibleProvider.openAI.capabilities(for: "gpt-5.6").supportsReasoningSummary)
         XCTAssertTrue(OpenAICompatibleProvider.openRouter.capabilities(for: "openai/gpt-4o").supportsImageInput)
         XCTAssertFalse(OpenAICompatibleProvider.openRouter.capabilities(for: "meta-llama/llama-3.3-70b-instruct").supportsImageInput)
         XCTAssertFalse(OnDeviceProvider().capabilities(for: OnDeviceProvider().defaultModel).supportsImageInput)
@@ -373,7 +373,7 @@ final class CoreLogicTests: XCTestCase {
             ["none", "minimal", "low", "medium", "high", "xhigh"]
         )
         XCTAssertEqual(
-            ReasoningEffortCatalog.levels(providerID: "openai", modelID: "gpt-5.4").map(\.officialID),
+            ReasoningEffortCatalog.levels(providerID: "openai", modelID: "gpt-5.6").map(\.officialID),
             ["none", "minimal", "low", "medium", "high", "xhigh"]
         )
         XCTAssertEqual(
@@ -411,14 +411,14 @@ final class CoreLogicTests: XCTestCase {
     }
 
     func testChatModelCatalogSearchShowsAllModelsAndFilters() {
-        let models = ["gpt-5.5", "gpt-5.4", "o4-mini", "gpt-4.1-nano"]
+        let models = ["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"]
         XCTAssertEqual(
             ChatModelCatalog.matching(models: models, providerName: "OpenAI", query: ""),
             models
         )
         XCTAssertEqual(
             ChatModelCatalog.matching(models: models, providerName: "OpenAI", query: "o4"),
-            ["o4-mini"]
+            []
         )
         XCTAssertEqual(
             ChatModelCatalog.matching(models: models, providerName: "OpenAI", query: "open"),
@@ -485,7 +485,7 @@ final class CoreLogicTests: XCTestCase {
     }
 
     func testProviderTiersIncludeOpenRouterFree() {
-        XCTAssertEqual(AgentEngine.freeProviderID, "copilot")
+        XCTAssertEqual(AgentEngine.freeProviderID, "openrouter-free")
         XCTAssertFalse(AgentEngine.proOnlyProviderIDs.contains("copilot"))
         XCTAssertFalse(AgentEngine.proOnlyProviderIDs.contains("openrouter-free"))
         XCTAssertTrue(AgentEngine.proOnlyProviderIDs.contains("deepseek"))
@@ -501,6 +501,21 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(ProviderCredentials.keychainProviderID(for: "openrouter-free"), "openrouter")
         XCTAssertEqual(OpenAICompatibleProvider.openRouterFree.models, ["openrouter/free"])
         XCTAssertEqual(OpenAICompatibleProvider.openRouterFree.defaultModel, "openrouter/free")
+    }
+
+    func testOpenAIUsesAPIKeyInsteadOfUnsupportedOAuthPreset() {
+        XCTAssertNil(OAuthConfig.builtin(for: "openai"))
+        XCTAssertNil(OAuthConfig.builtin(for: "anthropic"))
+    }
+
+    @MainActor
+    func testNormalBuildExcludesUnsupportedCopilotProvider() {
+        XCTAssertFalse(AgentEngine().availableProviders.contains { $0.id == "copilot" })
+    }
+
+    func testOpenAIDefaultUsesResponsesGeneration() {
+        XCTAssertEqual(OpenAICompatibleProvider.openAI.defaultModel, "gpt-5.6")
+        XCTAssertEqual(OpenAICompatibleProvider.openAI.models.first, "gpt-5.6")
     }
 
     func testLongCatPresetMatchesOfficialOpenAIEndpoint() {
@@ -2078,6 +2093,54 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertFalse(redacted.contains("abcdefghijklmnopqrstuvwxyz"))
         XCTAssertTrue(redacted.contains("[REDACTED]"))
         XCTAssertTrue(redacted.contains(#""safe":"visible""#))
+    }
+
+    func testProviderErrorSanitizerExtractsMessageAndRedactsSecrets() {
+        let data = Data(#"{"error":{"message":"Rejected sk-abcdefghijklmnopqrstuvwxyz012345"},"prompt":"private"}"#.utf8)
+        let message = ProviderErrorSanitizer.message(from: data)
+        XCTAssertTrue(message.contains("Rejected"))
+        XCTAssertTrue(message.contains("[redacted-api-key]"))
+        XCTAssertFalse(message.contains("private"))
+        XCTAssertFalse(message.contains("abcdefghijklmnopqrstuvwxyz"))
+    }
+
+    func testProviderEndpointPolicyRequiresTLSExceptLoopback() {
+        XCTAssertNotNil(ProviderEndpointPolicy.validatedBaseURL("https://models.example.com/v1"))
+        XCTAssertNotNil(ProviderEndpointPolicy.validatedBaseURL("http://localhost:11434/v1"))
+        XCTAssertNotNil(ProviderEndpointPolicy.validatedBaseURL("http://127.0.0.1:8080/v1"))
+        XCTAssertNil(ProviderEndpointPolicy.validatedBaseURL("http://models.example.com/v1"))
+        XCTAssertNil(ProviderEndpointPolicy.validatedBaseURL("file:///tmp/provider"))
+        XCTAssertNil(ProviderEndpointPolicy.validatedBaseURL("https://user:password@example.com/v1"))
+    }
+
+    @MainActor
+    func testDeepLinksRouteWithoutAutoSendingPrompt() throws {
+        let engine = AgentEngine()
+        let workspace = SiteWorkspace(
+            name: "My Site",
+            gitOwner: "owner",
+            gitRepo: "site",
+            gitBranch: "main",
+            techStack: .vanillaHTML,
+            deployment: .githubPages,
+            defaultModel: "gpt-5.6"
+        )
+        engine.workspaces = [workspace]
+        let initialDismissRequest = engine.deepLinkDismissRequest
+
+        let chatURL = try XCTUnwrap(URL(string: "siteagent://chat?workspace=My%20Site&prompt=Review%20the%20homepage"))
+        XCTAssertTrue(engine.handleDeepLink(chatURL))
+        XCTAssertEqual(engine.activeWorkspace?.id, workspace.id)
+        XCTAssertEqual(engine.prefilledPrompt, "Review the homepage")
+        XCTAssertEqual(engine.requestedTab, .agent)
+        XCTAssertEqual(engine.deepLinkDismissRequest, initialDismissRequest + 1)
+
+        let previewURL = try XCTUnwrap(URL(string: "siteagent://preview?workspace=My%20Site"))
+        XCTAssertTrue(engine.handleDeepLink(previewURL))
+        XCTAssertEqual(engine.requestedTab, .preview)
+        XCTAssertEqual(engine.deepLinkDismissRequest, initialDismissRequest + 2)
+        XCTAssertFalse(engine.handleDeepLink(try XCTUnwrap(URL(string: "https://example.com"))))
+        XCTAssertEqual(engine.deepLinkDismissRequest, initialDismissRequest + 2)
     }
 
     func testFallbackStrategiesExposeSafeDefaults() {

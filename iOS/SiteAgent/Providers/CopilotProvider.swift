@@ -1,5 +1,7 @@
 import Foundation
 
+#if UNSUPPORTED_PROVIDER_AUTH
+
 /// GitHub Copilot as an LLM provider. The chat endpoint is OpenAI-compatible, so
 /// we reuse OpenAICompatibleProvider's message codec; the differences are auth (a
 /// short-lived bearer from `CopilotAuth`) and the editor-identity headers Copilot
@@ -56,7 +58,7 @@ struct CopilotProvider: LLMProvider {
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw LLMError.http(-1, "no response") }
         guard (200..<300).contains(http.statusCode) else {
-            throw LLMError.http(http.statusCode, String((String(data: data, encoding: .utf8) ?? "").prefix(400)))
+            throw LLMError.http(http.statusCode, ProviderErrorSanitizer.message(from: data))
         }
         return try OpenAICompatibleProvider.parse(data)
     }
@@ -110,3 +112,4 @@ struct CopilotProvider: LLMProvider {
         return visionMarkers.contains { lower.contains($0) }
     }
 }
+#endif

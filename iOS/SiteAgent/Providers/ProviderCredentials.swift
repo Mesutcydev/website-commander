@@ -8,8 +8,9 @@ struct ResolvedAuth {
 extension OAuthConfig {
     static func builtin(for id: String) -> OAuthConfig? {
         switch id {
+        #if UNSUPPORTED_PROVIDER_AUTH
         case "anthropic": return .anthropic
-        case "openai": return .openai
+        #endif
         default: return nil
         }
     }
@@ -43,17 +44,19 @@ enum ProviderCredentials {
     @MainActor
     static func resolveDetailed(_ id: String) async -> AuthResolution {
         let credentialID = keychainProviderID(for: id)
-        // Capture OAuth-configured state before refreshing; a failed refresh clears the
-        // access token, so checking afterwards would wrongly look like "never configured".
-        let oauthConfigured = OAuthManager.shared.isSignedIn(credentialID)
-        if let token = await OAuthManager.shared.validAccessToken(
-            for: credentialID,
-            config: .builtin(for: credentialID)
-        ) {
-            return .resolved(ResolvedAuth(token: token, isOAuth: true))
-        }
-        if oauthConfigured {
-            return .needsReAuth
+        if let oauthConfig = OAuthConfig.builtin(for: credentialID) {
+            // Capture OAuth-configured state before refreshing; a failed refresh clears the
+            // access token, so checking afterwards would wrongly look like "never configured".
+            let oauthConfigured = OAuthManager.shared.isSignedIn(credentialID)
+            if let token = await OAuthManager.shared.validAccessToken(
+                for: credentialID,
+                config: oauthConfig
+            ) {
+                return .resolved(ResolvedAuth(token: token, isOAuth: true))
+            }
+            if oauthConfigured {
+                return .needsReAuth
+            }
         }
         if let key = Keychain.get(Keychain.providerKey(credentialID))?
             .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty {

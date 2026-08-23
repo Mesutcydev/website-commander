@@ -3,8 +3,8 @@ import AuthenticationServices
 import CryptoKit
 
 /// Configuration for a provider's OAuth 2.0 (PKCE) login.
-/// Endpoints/clientID are editable in Settings because the public defaults may
-/// need adjusting per provider/account.
+/// Provider-owned OAuth endpoints are enabled only for explicitly approved or
+/// internal builds; normal distribution uses user-supplied API credentials.
 struct OAuthConfig {
     var providerID: String
     var authorizeURL: String
@@ -13,6 +13,7 @@ struct OAuthConfig {
     var scopes: String
     var redirectURI: String        // custom-scheme callback ASWebAuthenticationSession can intercept
 
+    #if UNSUPPORTED_PROVIDER_AUTH
     static let anthropic = OAuthConfig(
         providerID: "anthropic",
         authorizeURL: "https://claude.ai/oauth/authorize",
@@ -20,22 +21,19 @@ struct OAuthConfig {
         clientID: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
         scopes: "org:create_api_key user:profile user:inference",
         redirectURI: "siteagent://oauth/anthropic")
+    #endif
 
-    static let openai = OAuthConfig(
-        providerID: "openai",
-        authorizeURL: "https://auth.openai.com/oauth/authorize",
-        tokenURL: "https://auth.openai.com/oauth/token",
-        clientID: "app_EMoamEEZ73f0CkXaXp7hrann",
-        scopes: "openid profile email offline_access",
-        redirectURI: "siteagent://oauth/openai")
 }
 
 enum OAuthError: LocalizedError {
-    case cancelled, badCallback, tokenExchange(String)
+    case cancelled, badCallback, signInAlreadyActive, unableToStart, secureStorage, tokenExchange(String)
     var errorDescription: String? {
         switch self {
         case .cancelled: return "Sign-in was cancelled."
         case .badCallback: return "Didn't receive a valid authorization code."
+        case .signInAlreadyActive: return "A sign-in is already in progress."
+        case .unableToStart: return "Sign-in could not open the provider's login page."
+        case .secureStorage: return "Sign-in succeeded, but its credentials could not be saved securely."
         case .tokenExchange(let m): return "Token exchange failed: \(m)"
         }
     }
@@ -45,20 +43,31 @@ enum OAuthError: LocalizedError {
 final class OAuthManager: NSObject, ObservableObject {
     static let shared = OAuthManager()
 
+    /// `ASWebAuthenticationSession` does not retain itself while it is running.
+    /// Keep it alive until its completion handler fires; otherwise the sheet may
+    /// never appear and callers remain suspended forever.
+    private var authenticationSession: ASWebAuthenticationSession?
+
     /// True if we hold any (possibly-expired-but-refreshable) token for the provider.
     func isSignedIn(_ id: String) -> Bool {
         Keychain.get(Keychain.oauthAccess(id)) != nil
     }
 
-    func signOut(_ id: String) {
-        Keychain.set(nil, for: Keychain.oauthAccess(id))
-        Keychain.set(nil, for: Keychain.oauthRefresh(id))
-        Keychain.set(nil, for: Keychain.oauthExpiry(id))
+    @discardableResult
+    func signOut(_ id: String) -> Bool {
+        let accessRemoved = Keychain.set(nil, for: Keychain.oauthAccess(id))
+        let refreshRemoved = Keychain.set(nil, for: Keychain.oauthRefresh(id))
+        let expiryRemoved = Keychain.set(nil, for: Keychain.oauthExpiry(id))
+        return accessRemoved && refreshRemoved && expiryRemoved
     }
 
     // MARK: - Login
 
     func signIn(_ config: OAuthConfig) async throws {
+        guard authenticationSession == nil else {
+            throw OAuthError.signInAlreadyActive
+        }
+
         let verifier = Self.randomURLSafe(64)
         let challenge = Self.codeChallenge(for: verifier)
         let state = Self.randomURLSafe(16)
@@ -82,7 +91,8 @@ final class OAuthManager: NSObject, ObservableObject {
         }
 
         let callback: URL = try await withCheckedThrowingContinuation { cont in
-            let session = ASWebAuthenticationSession(url: authorizeURL, callbackURLScheme: scheme) { url, error in
+            let session = ASWebAuthenticationSession(url: authorizeURL, callbackURLScheme: scheme) { [weak self] url, error in
+                self?.authenticationSession = nil
                 if let url { cont.resume(returning: url) }
                 else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
                     cont.resume(throwing: OAuthError.cancelled)
@@ -94,7 +104,12 @@ final class OAuthManager: NSObject, ObservableObject {
             // Ephemeral session avoids shared Safari cookies selecting the wrong
             // IdP account on shared devices. Users can still complete OAuth normally.
             session.prefersEphemeralWebBrowserSession = true
-            session.start()
+            authenticationSession = session
+            guard session.start() else {
+                authenticationSession = nil
+                cont.resume(throwing: OAuthError.unableToStart)
+                return
+            }
         }
 
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -171,18 +186,25 @@ final class OAuthManager: NSObject, ObservableObject {
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let access = obj["access_token"] as? String else {
-            throw OAuthError.tokenExchange(String((String(data: data, encoding: .utf8) ?? "").prefix(300)))
+            throw OAuthError.tokenExchange(ProviderErrorSanitizer.message(from: data))
         }
-        Keychain.set(access, for: Keychain.oauthAccess(providerID))
+        var persisted = Keychain.set(access, for: Keychain.oauthAccess(providerID))
         if let refresh = obj["refresh_token"] as? String {
-            Keychain.set(refresh, for: Keychain.oauthRefresh(providerID))
+            persisted = Keychain.set(refresh, for: Keychain.oauthRefresh(providerID)) && persisted
         }
         if let expiresIn = obj["expires_in"] as? Double {
-            Keychain.set(String(Date().timeIntervalSince1970 + expiresIn), for: Keychain.oauthExpiry(providerID))
+            persisted = Keychain.set(
+                String(Date().timeIntervalSince1970 + expiresIn),
+                for: Keychain.oauthExpiry(providerID)
+            ) && persisted
         } else {
             // Refresh response omitted expires_in → drop any stale expiry so we don't
             // keep treating the token as expired against a cached old timestamp.
-            Keychain.set(nil, for: Keychain.oauthExpiry(providerID))
+            persisted = Keychain.set(nil, for: Keychain.oauthExpiry(providerID)) && persisted
+        }
+        guard persisted else {
+            _ = signOut(providerID)
+            throw OAuthError.secureStorage
         }
     }
 
@@ -210,6 +232,8 @@ final class OAuthManager: NSObject, ObservableObject {
 extension OAuthManager: ASWebAuthenticationPresentationContextProviding {
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.first?.keyWindow ?? ASPresentationAnchor()
+        return scenes.first(where: { $0.activationState == .foregroundActive })?.keyWindow
+            ?? scenes.first?.keyWindow
+            ?? ASPresentationAnchor()
     }
 }

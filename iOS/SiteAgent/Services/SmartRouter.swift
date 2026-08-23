@@ -3,7 +3,7 @@ import Foundation
 enum RoutingStrategy: String, Codable, CaseIterable, Identifiable {
     case budget = "Budget Mode (DeepSeek)"
     case quality = "Quality Mode (Claude)"
-    case codeEdition = "Code Mode (Copilot)"
+    case codeEdition = "Code Mode"
 
     var id: String { rawValue }
 }
@@ -84,7 +84,7 @@ final class SmartRouter {
         let task = classifyTask(prompt: prompt)
         let candidates = [
             Candidate(providerID: "anthropic", modelID: task == .planning ? "claude-opus-4-8" : "claude-sonnet-4-6", isAvailable: hasClaude, quality: 10, coding: 9, planning: 10, bulk: 9, speed: 5, economy: 3, vision: true),
-            Candidate(providerID: "openai", modelID: "gpt-5.4", isAvailable: hasOpenAI, quality: 9, coding: 9, planning: 9, bulk: 9, speed: 6, economy: 3, vision: true),
+            Candidate(providerID: "openai", modelID: "gpt-5.6", isAvailable: hasOpenAI, quality: 10, coding: 10, planning: 10, bulk: 9, speed: 6, economy: 3, vision: true),
             Candidate(providerID: "grok", modelID: "grok-4.5", isAvailable: hasGrok, quality: 9, coding: 10, planning: 9, bulk: 9, speed: 7, economy: 5, vision: true),
             Candidate(providerID: "gemini", modelID: task == .quickFix ? "gemini-3.5-flash" : "gemini-3.1-pro-preview", isAvailable: hasGemini, quality: 8, coding: 8, planning: 9, bulk: 10, speed: 8, economy: 7, vision: true),
             Candidate(providerID: "copilot", modelID: task == .quickFix ? "gpt-5-mini" : "claude-sonnet-4.5", isAvailable: hasCopilot, quality: 8, coding: 9, planning: 8, bulk: 8, speed: 8, economy: 10, vision: true),

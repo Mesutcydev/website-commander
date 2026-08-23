@@ -44,7 +44,8 @@ final class ConnectWebsiteWizardCoordinator: ObservableObject {
     @Published var detection: RepoDetectionResult?
     @Published var deployHookDraft = ""
     @Published var skipDeployment = false
-    @Published var selectedProviderID: String = "copilot"
+    @Published var selectedProviderID: String = AgentEngine.freeProviderID
+    @Published var selectedModelID: String?
     @Published var isWorking = false
     @Published var issue: WizardIssue?
     @Published var duplicateWorkspace: SiteWorkspace?
@@ -80,7 +81,8 @@ final class ConnectWebsiteWizardCoordinator: ObservableObject {
         detection = nil
         deployHookDraft = ""
         skipDeployment = false
-        selectedProviderID = "copilot"
+        selectedProviderID = AgentEngine.freeProviderID
+        selectedModelID = nil
         isWorking = false
         issue = nil
         duplicateWorkspace = nil
@@ -96,6 +98,7 @@ final class ConnectWebsiteWizardCoordinator: ObservableObject {
             step = .website
         }
         selectedProviderID = engine.activeProviderID
+        selectedModelID = engine.selectedModel
         if hasGitHubToken {
             Task { await refreshGitHub(engine: engine) }
         }
@@ -210,6 +213,12 @@ final class ConnectWebsiteWizardCoordinator: ObservableObject {
         }()
 
         engine.activeProviderID = selectedProviderID
+        if let selectedModelID,
+           engine.availableModels(for: engine.activeProvider).contains(selectedModelID) {
+            engine.selectedModel = selectedModelID
+        } else {
+            engine.activeModelID = ""
+        }
 
         let workspace = SiteWorkspace(
             name: repo.displayTitle,

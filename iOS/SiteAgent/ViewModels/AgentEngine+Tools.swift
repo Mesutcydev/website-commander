@@ -303,7 +303,7 @@ extension AgentEngine {
             var lean = """
             You are Website Commander, a helpful assistant for the website "\(siteName)" (\(tech), deployed on \(deploy)).
 
-            Answer the user's questions about their site clearly and directly. You are in read-only assist mode and cannot modify files. If the user asks for a change, briefly explain what you would change, then note they can switch to a tool-capable model (Claude, GitHub Copilot, or an on-device model) to apply it.
+            Answer the user's questions about their site clearly and directly. You are in read-only assist mode and cannot modify files. If the user asks for a change, briefly explain what you would change, then note they can switch to a tool-capable model (Claude, Gemini, or an on-device model) to apply it.
             """
             lean += "\n\n" + integrationsContext(toolCapable: false)
             if !repoStructureContext.isEmpty {

@@ -193,13 +193,16 @@ struct SettingsView: View {
     /// Surfaced when a Keychain write fails (previously silent).
     @State private var keychainError: String?
 
-    // GitHub Copilot device-flow sign-in state.
+    #if UNSUPPORTED_PROVIDER_AUTH
+    // GitHub Copilot device-flow sign-in state for internal provider testing.
     private let copilot = CopilotAuth.shared
     @State private var copilotDevice: CopilotAuth.DeviceCode?
     @State private var copilotBusy = false
     @State private var copilotError: String?
+    #endif
 
-    // Claude / OpenAI OAuth sign-in state.
+    // Provider OAuth state is compiled only for explicitly approved/internal
+    // provider integrations. OpenAI Platform continues to use an API key.
     @State private var oauthBusyID: String?
     @State private var oauthError: String?
     @State private var oauthNeedsReAuth: Set<String> = []
@@ -584,11 +587,11 @@ struct SettingsView: View {
     // MARK: - 5. AI Model (provider + model + credential, all in one place)
 
     private var aiSection: some View {
-        SettingsSection("Assistant", footer: "Pick which AI runs the agent and sign in right here. API keys for other providers live under Advanced → Secrets.") {
+        SettingsSection("Assistant", footer: "Pick which AI runs the agent and add its key here. Manage every provider’s key under Advanced → Secrets.") {
             if !iap.isPro {
                 HStack {
                     Image(systemName: "lock.fill").foregroundStyle(.yellow)
-                    Text("Free tier includes GitHub Copilot and OpenRouter Free. Other cloud providers require Super.")
+                    Text("Free tier includes OpenRouter Free. Other cloud providers require Super.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Spacer()
                     Button("Unlock") { Haptics.tap(); paywallContext = .premiumModel; showPaywall = true }
@@ -758,16 +761,28 @@ struct SettingsView: View {
     /// The sign-in / key field for the active provider only.
     @ViewBuilder private var selectedProviderCredential: some View {
         switch engine.activeProviderID {
+        #if UNSUPPORTED_PROVIDER_AUTH
         case "copilot":  copilotControls
+        #endif
         case "custom":   customControls
-        case "anthropic": oauthKeySection("Claude (Anthropic)", signInLabel: "Sign in with Claude",
-                                          text: $anthropicKey, id: "anthropic",
-                                          getURL: "https://console.anthropic.com/settings/keys")
+        case "anthropic":
+            #if UNSUPPORTED_PROVIDER_AUTH
+            oauthKeySection("Claude (Anthropic)", signInLabel: "Sign in with Claude",
+                            text: $anthropicKey, id: "anthropic",
+                            getURL: "https://console.anthropic.com/settings/keys")
+            #else
+            keyRow("Claude (Anthropic)", text: $anthropicKey, id: "anthropic",
+                   getURL: "https://console.anthropic.com/settings/keys")
+            #endif
         case "deepseek": keyRow("DeepSeek", text: $deepseekKey, id: "deepseek", getURL: "https://platform.deepseek.com/api_keys")
         case "opencode": keyRow("OpenCode Go", text: $opencodeKey, id: "opencode", getURL: "https://opencode.ai/zen", note: "Use the API key shown after subscribing to OpenCode Go; an OpenAI platform key will not work.")
-        case "openai":   oauthKeySection("OpenAI", signInLabel: "Sign in with OpenAI",
-                                          text: $openaiKey, id: "openai",
-                                          getURL: "https://platform.openai.com/api-keys")
+        case "openai":
+            VStack(alignment: .leading, spacing: 8) {
+                keyRow("OpenAI Platform", text: $openaiKey, id: "openai",
+                       getURL: "https://platform.openai.com/api-keys",
+                       note: "Platform API usage is billed separately from ChatGPT subscriptions.")
+                CodexSubscriptionNotice()
+            }
         case "grok":     keyRow("Grok (xAI)", text: $grokKey, id: "grok", getURL: "https://console.x.ai")
         case "mistral":  keyRow("Mistral", text: $mistralKey, id: "mistral", getURL: "https://console.mistral.ai/api-keys")
         case "openrouter-free": keyRow("OpenRouter Free", text: $openrouterKey, id: "openrouter", getURL: "https://openrouter.ai/keys")
@@ -857,7 +872,8 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - GitHub Copilot (inline credential, shown when Copilot is selected)
+    #if UNSUPPORTED_PROVIDER_AUTH
+    // MARK: - GitHub Copilot (internal builds only)
 
     @ViewBuilder private var copilotControls: some View {
         Group {
@@ -928,14 +944,20 @@ struct SettingsView: View {
             Haptics.error()
         }
     }
+    #endif
 
     // MARK: - API Keys (sub-screen — every provider's key in one place)
 
     private var keysSection: some View {
-        SettingsSection("API Keys", footer: "Keys are saved in iCloud Keychain when available and never sent to Website Commander servers. Claude and OpenAI also support OAuth sign-in (Settings → AI Model). The key for your selected provider is also editable inline under AI Model.") {
+        SettingsSection("API Keys", footer: "Keys are saved in iCloud Keychain when available and sent only to the selected provider. The key for your selected provider is also editable inline under AI Model.") {
+            #if UNSUPPORTED_PROVIDER_AUTH
             oauthKeySection("Claude (Anthropic)", signInLabel: "Sign in with Claude",
                             text: $anthropicKey, id: "anthropic",
                             getURL: "https://console.anthropic.com/settings/keys")
+            #else
+            keyRow("Claude (Anthropic)", text: $anthropicKey, id: "anthropic",
+                   getURL: "https://console.anthropic.com/settings/keys")
+            #endif
             SettingsDivider()
             keyRow("DeepSeek", text: $deepseekKey, id: "deepseek", getURL: "https://platform.deepseek.com/api_keys")
             SettingsDivider()
@@ -943,9 +965,10 @@ struct SettingsView: View {
             SettingsDivider()
             // OpenAI hidden on the China storefront (Guideline 5 — no MIIT permit).
             if !StorefrontRegion.isChinaMainland {
-                oauthKeySection("OpenAI", signInLabel: "Sign in with OpenAI",
-                                text: $openaiKey, id: "openai",
-                                getURL: "https://platform.openai.com/api-keys")
+                keyRow("OpenAI Platform", text: $openaiKey, id: "openai",
+                       getURL: "https://platform.openai.com/api-keys",
+                       note: "Platform API usage is billed separately from ChatGPT subscriptions.")
+                CodexSubscriptionNotice()
                 SettingsDivider()
             }
             keyRow("Grok (xAI)", text: $grokKey, id: "grok", getURL: "https://console.x.ai")
@@ -968,8 +991,10 @@ struct SettingsView: View {
     }
 
     private func keyRow(_ title: String, text: Binding<String>, id: String, getURL: String,
-                        note: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+                        note: LocalizedStringKey? = nil) -> some View {
+        let credentialID = ProviderCredentials.keychainProviderID(for: id)
+        let hasStoredKey = Keychain.get(Keychain.providerKey(credentialID)) != nil
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title).font(.subheadline.weight(.medium))
                 Spacer()
@@ -980,13 +1005,27 @@ struct SettingsView: View {
             secureRow("Paste \(title) key", text: text) {
                 // Empty commits preserve the existing key (see Keychain.commitAction).
                 guard case .store = Keychain.commitAction(for: text.wrappedValue) else { return }
-                let ok = Keychain.set(text.wrappedValue, for: Keychain.providerKey(id))
+                let ok = Keychain.set(text.wrappedValue, for: Keychain.providerKey(credentialID))
                 keychainError = ok ? nil : "Could not save \(title) key to Keychain."
             }
             if let note {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if hasStoredKey {
+                Button("Forget key", role: .destructive) {
+                    let ok = Keychain.set(nil, for: Keychain.providerKey(credentialID))
+                    if ok {
+                        text.wrappedValue = ""
+                        keychainError = nil
+                        engine.noteSecretsChanged()
+                    } else {
+                        keychainError = "Could not remove \(title) key from Keychain."
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.top, 4)
             }
         }
         .padding(.vertical, 10)
@@ -1046,7 +1085,7 @@ struct SettingsView: View {
 
     private func refreshOAuthStatus() async {
         var needsReAuth: Set<String> = []
-        for id in ["anthropic", "openai"] {
+        for id in ["anthropic"] {
             if case .needsReAuth = await ProviderCredentials.resolveDetailed(id) {
                 needsReAuth.insert(id)
             }
@@ -1066,8 +1105,14 @@ struct SettingsView: View {
     /// The custom-provider fields, usable both inline (when "Custom" is selected)
     /// and in the sub-screen.
     @ViewBuilder private var customControls: some View {
-        TextField("Base URL (https://…/v1)", text: $engine.customBaseURL)
+        TextField("Base URL (HTTPS, or localhost HTTP)", text: $engine.customBaseURL)
             .textInputAutocapitalization(.never).autocorrectionDisabled().padding(.vertical, 10)
+        if !engine.customBaseURL.isEmpty,
+           ProviderEndpointPolicy.validatedBaseURL(engine.customBaseURL) == nil {
+            Text("Use HTTPS for remote providers. Plain HTTP is allowed only for localhost development.")
+                .font(.caption)
+                .foregroundStyle(.red)
+        }
         SettingsDivider()
         TextField("Model name", text: $engine.customModel)
             .textInputAutocapitalization(.never).autocorrectionDisabled().padding(.vertical, 10)
@@ -1131,39 +1176,32 @@ struct SettingsView: View {
             .padding(.vertical, 8)
             Text(engine.spendCapUSD == 0
                  ? "No limit — the agent runs until the task completes."
-                 : "The agent stops automatically once a conversation's estimated cost reaches this. On-device and Copilot don't count.")
+                 : "The agent stops automatically once a conversation's estimated cost reaches this. On-device requests don't count.")
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 8)
 
             let pid = engine.activeProviderID
-            if pid == "copilot" {
-                SettingsDivider()
-                Text("Copilot is included in your GitHub Copilot subscription plan ($0.00).")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
-            } else {
-                let prompt = engine.promptTokens(for: pid)
-                let completion = engine.completionTokens(for: pid)
-                let cost = engine.estimatedCost(for: pid)
-                SettingsDivider()
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack { Text("Prompt Tokens"); Spacer(); Text("\(prompt)").monospacedDigit() }
-                    HStack { Text("Completion Tokens"); Spacer(); Text("\(completion)").monospacedDigit() }
-                    Divider()
-                    HStack {
-                        Text("Estimated Cost").font(.headline)
-                        Spacer()
-                        Text(String(format: "$%.4f", cost)).font(.headline).monospacedDigit().foregroundStyle(Theme.brand)
-                    }
+            let prompt = engine.promptTokens(for: pid)
+            let completion = engine.completionTokens(for: pid)
+            let cost = engine.estimatedCost(for: pid)
+            SettingsDivider()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack { Text("Prompt Tokens"); Spacer(); Text("\(prompt)").monospacedDigit() }
+                HStack { Text("Completion Tokens"); Spacer(); Text("\(completion)").monospacedDigit() }
+                Divider()
+                HStack {
+                    Text("Estimated Cost").font(.headline)
+                    Spacer()
+                    Text(String(format: "$%.4f", cost)).font(.headline).monospacedDigit().foregroundStyle(Theme.brand)
                 }
-                .font(.subheadline)
-                .padding(.vertical, 10)
-                SettingsButton("Reset Stats", systemImage: "arrow.counterclockwise", kind: .destructive) {
-                    engine.resetTokenStats(); Haptics.tap()
-                }
-                .disabled(prompt == 0 && completion == 0)
             }
+            .font(.subheadline)
+            .padding(.vertical, 10)
+            SettingsButton("Reset Stats", systemImage: "arrow.counterclockwise", kind: .destructive) {
+                engine.resetTokenStats(); Haptics.tap()
+            }
+            .disabled(prompt == 0 && completion == 0)
         }
     }
 
@@ -1318,7 +1356,7 @@ struct SettingsView: View {
     // MARK: - 12. Legal & Store
 
     private var legalStoreSection: some View {
-        SettingsSection("Legal & Store", footer: "Website Commander Super unlocks app features. Third-party AI providers and GitHub Copilot may require separate accounts, subscriptions, or API keys.") {
+        SettingsSection("Legal & Store", footer: "Website Commander Super unlocks app features. Third-party AI providers may require separate accounts, subscriptions, or API keys.") {
             // Annual upsell: monthly subscribers save by switching to yearly
             // (StoreKit crossgrades within the group, prorating the difference).
             if iap.isMonthlySubscriber {
@@ -1527,4 +1565,21 @@ struct SettingsView: View {
         }
     }
     #endif
+}
+
+private struct CodexSubscriptionNotice: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("ChatGPT subscription access", systemImage: "person.crop.circle.badge.checkmark")
+                .font(.caption.weight(.semibold))
+            Text("ChatGPT sign-in is provided by supported Codex clients. SiteAgent does not reuse desktop-app OAuth tokens as OpenAI Platform credentials.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Link("Read about Codex sign-in", destination: SiteAgentURL.constant("https://learn.chatgpt.com/docs/auth"))
+                .font(.caption.weight(.semibold))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
 }

@@ -77,11 +77,28 @@ struct ChatView: View {
     }
 
     var body: some View {
-        switch role {
-        case .accessory:
-            accessoryBody
-        case .page:
-            pageBody
+        Group {
+            switch role {
+            case .accessory:
+                accessoryBody
+            case .page:
+                pageBody
+            }
+        }
+        .onChange(of: engine.deepLinkDismissRequest) { _, _ in
+            showAttachMenu = false
+            showPhotoPicker = false
+            showFileImporter = false
+            showClipboard = false
+            showImageStudio = false
+            showHistory = false
+            showSettings = false
+            showConnectWizard = false
+            showAddSite = false
+            showModelPicker = false
+            showPaywall = false
+            showNewChatConfirm = false
+            reviewingStagedChange = nil
         }
     }
 
@@ -1086,7 +1103,7 @@ struct ChatView: View {
             if visionWarning {
                 HStack(spacing: 6) {
                     Image(systemName: "eye.slash.fill")
-                    Text("\(engine.activeProvider.displayName) can't view images — switch to a vision-capable model like Claude or Copilot in Settings.")
+                    Text("\(engine.activeProvider.displayName) can't view images — switch to a vision-capable model like Claude or Gemini in Settings.")
                     Spacer(minLength: 0)
                 }
                 .font(.caption.weight(.medium))
@@ -1234,7 +1251,7 @@ struct ChatView: View {
         }
         if !usageGateOK {
             if !iap.isPro && engine.isCurrentProviderProOnly {
-                return "Switch to GitHub Copilot or unlock Super"
+                return "Switch to OpenRouter Free or unlock Super"
             }
             return engine.usingOnDevice ? "On-device trial ended — Unlock Super" : "Super required for more agent sessions"
         }
@@ -1254,7 +1271,7 @@ struct ChatView: View {
         if engine.state.isActive { return nil }
         if engine.state == .awaitingUserApproval { return nil }
         if !iap.isPro && engine.isCurrentProviderProOnly {
-            return "\(engine.activeProvider.displayName) requires Super. Switch to GitHub Copilot or unlock Super."
+            return "\(engine.activeProvider.displayName) requires Super. Switch to OpenRouter Free or unlock Super."
         }
         if engine.usingOnDevice {
             return iap.canUseOnDevice ? nil : "On-device free trial ended. Unlock Super to keep running local models."

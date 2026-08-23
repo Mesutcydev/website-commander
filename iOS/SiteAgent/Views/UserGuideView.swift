@@ -97,7 +97,7 @@ struct UserGuideView: View {
                 VStack(spacing: 12) {
                     SetupRow(step: "A", title: "Add Your Website Workspace", desc: "Choose your tech stack (Next.js, Astro, Vanilla HTML, etc.) and repository details.", icon: "folder.badge.plus")
                     SetupRow(step: "B", title: "Securely Sign In with GitHub", desc: "Link your account so the agent has write-access to save coding files.", icon: "person.badge.key.fill")
-                    SetupRow(step: "C", title: "Choose Your AI Provider", desc: "Sign in to GitHub Copilot on the free tier, or unlock Super for API-key providers and smart routing.", icon: "key.fill")
+                    SetupRow(step: "C", title: "Choose Your AI Provider", desc: "Add an OpenRouter key for the free tier, or unlock Super for other providers and smart routing.", icon: "key.fill")
                 }
             }
         }
@@ -239,7 +239,7 @@ struct UserGuideView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "gift.fill").foregroundStyle(.green)
-                    Text("**Free:** GitHub Copilot, 1 site, and 8 agent runs each month.")
+                    Text("**Free:** OpenRouter Free, 1 site, and 8 agent runs each month.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
@@ -251,7 +251,7 @@ struct UserGuideView: View {
                 Divider()
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "gauge.with.dots.needle.bottom.50percent").foregroundStyle(.orange)
-                    Text("Set a per-session **spend cap** in Settings so cloud usage never surprises you. On-device and Copilot are always $0.")
+                    Text("Set a per-session **spend cap** in Settings so cloud usage never surprises you. On-device requests are always $0.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

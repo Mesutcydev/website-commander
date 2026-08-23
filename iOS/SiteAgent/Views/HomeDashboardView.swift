@@ -520,6 +520,13 @@ struct HomeDashboardView: View {
                 engine.requestedConnectWizard = false
                 showConnectWizard = true
             }
+            .onChange(of: engine.deepLinkDismissRequest) { _, _ in
+                showSettings = false
+                showHistory = false
+                showAddSite = false
+                showConnectWizard = false
+                showPaywall = false
+            }
             .sheet(isPresented: $showPaywall) { ProPaywall() }
             .confirmationDialog("Undo last commit?", isPresented: $showUndoConfirm,
                                 titleVisibility: .visible, presenting: commitToUndo) { c in

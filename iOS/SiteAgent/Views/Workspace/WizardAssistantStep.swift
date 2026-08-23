@@ -4,26 +4,39 @@ struct WizardAssistantStep: View {
     @ObservedObject var coordinator: ConnectWebsiteWizardCoordinator
     @EnvironmentObject var engine: AgentEngine
 
-    private var providers: [(id: String, title: String, subtitle: String, oauth: Bool)] {
-        var rows: [(id: String, title: String, subtitle: String, oauth: Bool)] = [
-            ("copilot", "GitHub Copilot", "Uses your Copilot subscription", true),
-            ("anthropic", "Claude", "Sign in with Anthropic", true),
-            ("openai", "ChatGPT", "Sign in with OpenAI", true),
-            ("gemini", "Gemini", "Configure later in Workspace", false),
+    private struct ProviderOption: Identifiable {
+        let id: String
+        let title: LocalizedStringResource
+        let subtitle: LocalizedStringResource
+    }
+
+    private var providers: [ProviderOption] {
+        var rows: [ProviderOption] = [
+            ProviderOption(id: "openrouter-free", title: "OpenRouter Free", subtitle: "Uses an OpenRouter API key"),
+            ProviderOption(id: "anthropic", title: "Claude", subtitle: "Uses an Anthropic API key"),
+            ProviderOption(id: "openai", title: "OpenAI Platform", subtitle: "Uses an OpenAI Platform API key"),
+            ProviderOption(id: "gemini", title: "Gemini", subtitle: "Configure later in Workspace"),
         ]
+        #if UNSUPPORTED_PROVIDER_AUTH
+        rows.insert(
+            ProviderOption(id: "copilot", title: "GitHub Copilot", subtitle: "Internal build only"),
+            at: 0
+        )
+        #endif
         #if APPLE_FM
         if AppleModels.onDeviceAvailable {
-            rows.append(("ondevice", "On-device", AppleModels.onDeviceStatus, false))
+            rows.append(ProviderOption(id: "ondevice", title: "On-device", subtitle: "Runs privately on this device"))
         }
         #endif
-        return rows
+        let availableIDs = Set(engine.availableProviders.map(\.id))
+        return rows.filter { availableIDs.contains($0.id) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Choose AI")
                 .font(.title2.bold())
-            Text("Pick an assistant. Prefer sign-in where available — API keys stay under Advanced.")
+            Text("Pick an assistant. You can add its API key from Workspace after setup.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -36,7 +49,9 @@ struct WizardAssistantStep: View {
                         Haptics.tap()
                         guard !locked else { return }
                         coordinator.selectedProviderID = item.id
-                        engine.activeProviderID = item.id
+                        if let provider = engine.availableProviders.first(where: { $0.id == item.id }) {
+                            coordinator.selectedModelID = provider.defaultModel
+                        }
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -66,11 +81,9 @@ struct WizardAssistantStep: View {
             .padding(.horizontal, 14)
             .commandCard()
 
-            if coordinator.selectedProviderID == "copilot" || coordinator.selectedProviderID == "anthropic" || coordinator.selectedProviderID == "openai" {
-                Text("Complete sign-in from Workspace → Assistant after finishing if you aren’t already connected.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            Text("Add the selected provider’s API key from Workspace → Assistant after finishing.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             if case .message(let text) = coordinator.issue {
                 Text(text).font(.footnote).foregroundStyle(.red)
@@ -84,12 +97,13 @@ struct WizardAssistantStep: View {
                 }
             }
 
-            let models = engine.availableModels(for: engine.activeProvider)
-            if !models.isEmpty, coordinator.selectedProviderID == engine.activeProviderID {
+            let selectedProvider = engine.availableProviders.first { $0.id == coordinator.selectedProviderID }
+            let models = selectedProvider.map(engine.availableModels(for:)) ?? []
+            if !models.isEmpty {
                 DisclosureGroup("Model") {
                     Picker("Model", selection: Binding(
-                        get: { engine.selectedModel },
-                        set: { engine.selectedModel = $0 }
+                        get: { coordinator.selectedModelID ?? selectedProvider?.defaultModel ?? "" },
+                        set: { coordinator.selectedModelID = $0 }
                     )) {
                         ForEach(models, id: \.self) { model in
                             Text(model).tag(model)

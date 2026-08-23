@@ -37,7 +37,7 @@ enum OpenAIImageError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingCredentials:
-            "Connect OpenAI or add an OpenAI API key in Settings first."
+            "Add an OpenAI Platform API key in Settings first."
         case .missingSource:
             "Choose a source image to edit."
         case .invalidResponse:
@@ -88,7 +88,7 @@ enum OpenAIImageService {
             throw OpenAIImageError.invalidResponse
         }
         guard (200..<300).contains(http.statusCode) else {
-            let detail = String((String(data: data, encoding: .utf8) ?? "Unknown error").prefix(500))
+            let detail = ProviderErrorSanitizer.message(from: data, fallback: "Image generation failed.")
             throw OpenAIImageError.http(http.statusCode, detail)
         }
         guard

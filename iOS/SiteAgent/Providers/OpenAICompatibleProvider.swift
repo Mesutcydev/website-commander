@@ -1,6 +1,6 @@
 import Foundation
 
-private enum OpenCodeGoWireAPI {
+private enum ProviderWireAPI {
     case chatCompletions
     case responses
     case anthropicMessages
@@ -42,7 +42,7 @@ struct OpenAICompatibleProvider: LLMProvider {
     }
 
     func complete(messages: [LLMMessage], tools: [ToolSpec], model: String) async throws -> LLMResponse {
-        if let wireAPI = Self.openCodeGoWireAPI(providerID: id, model: model) {
+        if let wireAPI = Self.wireAPI(providerID: id, model: model) {
             switch wireAPI {
             case .responses:
                 return try await completeResponses(messages: messages, tools: tools, model: model)
@@ -83,7 +83,7 @@ struct OpenAICompatibleProvider: LLMProvider {
             guard (200..<300).contains(http.statusCode) else {
                 let error = LLMError.http(
                     http.statusCode,
-                    String((String(data: data, encoding: .utf8) ?? "").prefix(400))
+                    ProviderErrorSanitizer.message(from: data)
                 )
                 if id == "qwen-code" && (http.statusCode == 401 || http.statusCode == 403) {
                     lastAuthError = error
@@ -101,7 +101,7 @@ struct OpenAICompatibleProvider: LLMProvider {
     func stream(messages: [LLMMessage], tools: [ToolSpec], model: String,
                 onActivity: @escaping (LLMStreamActivity) -> Void,
                 onText: @escaping (String) -> Void) async throws -> LLMResponse {
-        if let wireAPI = Self.openCodeGoWireAPI(providerID: id, model: model) {
+        if let wireAPI = Self.wireAPI(providerID: id, model: model) {
             switch wireAPI {
             case .responses:
                 return try await streamResponses(
@@ -167,14 +167,13 @@ struct OpenAICompatibleProvider: LLMProvider {
         throw lastAuthError ?? LLMError.http(401, "Qwen Code key was rejected by all supported Alibaba regions.")
     }
 
-    // MARK: - OpenCode Go's mixed wire formats
+    // MARK: - Provider wire formats
 
-    /// OpenCode Go is one provider in the UI, but its catalog is backed by
-    /// several AI SDK adapters. Dispatching by model keeps the provider picker
-    /// simple while still sending each model the request shape its endpoint
-    /// expects. This is especially important for GPT 5.6 Luna (`/responses`)
-    /// and Qwen/Minimax (`/messages`).
-    private static func openCodeGoWireAPI(providerID: String, model: String) -> OpenCodeGoWireAPI? {
+    /// OpenAI's current reasoning models use `/responses`. OpenCode Go exposes
+    /// a mixed catalog, so its GPT models use Responses while Qwen/Minimax use
+    /// Anthropic Messages and the remaining models use Chat Completions.
+    private static func wireAPI(providerID: String, model: String) -> ProviderWireAPI? {
+        if providerID == "openai" { return .responses }
         guard providerID == "opencode" else { return nil }
         let modelID = providerModelID(model).lowercased()
         if modelID.hasPrefix("gpt-") {
@@ -278,7 +277,7 @@ struct OpenAICompatibleProvider: LLMProvider {
         guard (200..<300).contains(http.statusCode) else {
             throw LLMError.http(
                 http.statusCode,
-                String((String(data: data, encoding: .utf8) ?? "").prefix(400))
+                ProviderErrorSanitizer.message(from: data)
             )
         }
         return data
@@ -623,7 +622,7 @@ struct OpenAICompatibleProvider: LLMProvider {
         guard (200..<300).contains(http.statusCode) else {
             var body = ""
             for try await line in bytes.lines { body += line; if body.count > 800 { break } }
-            throw LLMError.http(http.statusCode, String(body.prefix(400)))
+            throw LLMError.http(http.statusCode, ProviderErrorSanitizer.message(from: Data(body.utf8)))
         }
 
         onActivity(.connected)
@@ -819,7 +818,7 @@ struct OpenAICompatibleProvider: LLMProvider {
         guard (200..<300).contains(http.statusCode) else {
             var body = ""
             for try await line in bytes.lines { body += line; if body.count > 800 { break } }
-            throw LLMError.http(http.statusCode, String(body.prefix(400)))
+            throw LLMError.http(http.statusCode, ProviderErrorSanitizer.message(from: Data(body.utf8)))
         }
 
         onActivity(.connected)
@@ -947,7 +946,7 @@ struct OpenAICompatibleProvider: LLMProvider {
         guard (200..<300).contains(http.statusCode) else {
             var body = ""
             for try await line in bytes.lines { body += line; if body.count > 800 { break } }
-            throw LLMError.http(http.statusCode, String(body.prefix(400)))
+            throw LLMError.http(http.statusCode, ProviderErrorSanitizer.message(from: Data(body.utf8)))
         }
         onActivity(.connected)
 
@@ -1218,9 +1217,8 @@ extension OpenAICompatibleProvider {
     static let openAI = OpenAICompatibleProvider(
         id: "openai",
         displayName: "OpenAI",
-        // gpt-4o / o1-mini / o3-mini are superseded by the GPT-5 line.
-        models: ["gpt-5.5", "gpt-5.4", "o4-mini", "gpt-4.1-nano"],
-        defaultModel: "gpt-5.4",
+        models: ["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"],
+        defaultModel: "gpt-5.6",
         baseURL: SiteAgentURL.constant("https://api.openai.com/v1"),
         supportsImageInput: true)
 

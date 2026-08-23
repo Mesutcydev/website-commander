@@ -43,11 +43,11 @@ settings:
     LM_FILTER_WARNINGS: YES
 packages:
   mlx-swift:
-    # Prism's upstream-compatible runtime includes the low-bit affine kernels
-    # used by the experimental Bonsai family. Keep this aligned with CodeLens,
-    # where the same models are already exercised on iOS.
-    url: https://github.com/PrismML-Eng/mlx-swift.git
-    branch: prism
+    # Keep the direct dependency identical to mlx-swift-lm's upstream package.
+    # Referencing a fork under the same SwiftPM identity produces a conflict that
+    # future SwiftPM releases will reject rather than warn about.
+    url: https://github.com/ml-explore/mlx-swift.git
+    from: 0.31.4
   mlx-swift-lm:
     url: https://github.com/ml-explore/mlx-swift-lm
     from: 3.31.4

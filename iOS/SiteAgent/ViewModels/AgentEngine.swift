@@ -284,6 +284,9 @@ final class AgentEngine: ObservableObject {
     /// inspector use these to switch the root tab and prefill the chat input.
     /// Consumed and reset by the observing view.
     @Published var requestedTab: AppTab?
+    /// Bumped for an accepted external deep link so cached tab views dismiss any
+    /// sheet that would otherwise remain in front of the requested destination.
+    @Published var deepLinkDismissRequest = 0
     /// Sites tab consumes this to present Deploy Integrations after site create.
     @Published var requestedDeploymentSettings = false
     @Published var prefilledPrompt: String?
@@ -354,7 +357,7 @@ final class AgentEngine: ObservableObject {
         objectWillChange.send()
     }
 
-    @AppStorage("activeProviderID") var activeProviderID: String = "copilot"
+    @AppStorage("activeProviderID") var activeProviderID: String = "openrouter-free"
     @AppStorage("activeModelID") var activeModelID: String = ""
     @AppStorage("autoCommit") var autoCommit: Bool = false
     @AppStorage("saferWorkflowMode") var saferWorkflowMode: Bool = false
@@ -441,19 +444,32 @@ final class AgentEngine: ObservableObject {
     func isProviderConnectedForSmartRouting(_ providerID: String) -> Bool {
         switch providerID {
         case "copilot":
+            #if UNSUPPORTED_PROVIDER_AUTH
             return CopilotAuth.shared.isSignedIn
+            #else
+            return false
+            #endif
         case "anthropic", "openai":
-            return !(Keychain.get(Keychain.providerKey(providerID)) ?? "").isEmpty
-                || OAuthManager.shared.isSignedIn(providerID)
+            let hasAPIKey = !(Keychain.get(Keychain.providerKey(providerID)) ?? "").isEmpty
+            let hasSupportedOAuth = OAuthConfig.builtin(for: providerID) != nil
+                && OAuthManager.shared.isSignedIn(providerID)
+            return hasAPIKey || hasSupportedOAuth
         default:
             return !(Keychain.get(Keychain.providerKey(providerID)) ?? "").isEmpty
         }
     }
 
+    #if UNSUPPORTED_PROVIDER_AUTH
     nonisolated static let smartRoutingProviderIDs: [String] = [
         "anthropic", "copilot", "openai", "deepseek", "grok", "gemini",
         "mistral", "opencode", "openrouter", "groq", "qwen-code", "kimi-code"
     ]
+    #else
+    nonisolated static let smartRoutingProviderIDs: [String] = [
+        "anthropic", "openai", "deepseek", "grok", "gemini", "mistral",
+        "opencode", "openrouter", "groq", "qwen-code", "kimi-code"
+    ]
+    #endif
 
     private var smartRoutingProviderIDSet: Set<String> {
         Set(smartRoutingProviderIDs.split(separator: ",").map(String.init))
@@ -519,6 +535,15 @@ final class AgentEngine: ObservableObject {
     @Published private(set) var isLaunchReady = false
 
     init() {
+        #if !UNSUPPORTED_PROVIDER_AUTH
+        // Migrate installs that had selected the experimental Copilot path. Its
+        // credentials remain untouched, but normal builds must never appear to
+        // have a usable provider that they can no longer instantiate.
+        if activeProviderID == "copilot" {
+            activeProviderID = Self.freeProviderID
+            activeModelID = ""
+        }
+        #endif
         loadWorkspaces()
         isLaunchReady = true
     }
@@ -558,11 +583,10 @@ final class AgentEngine: ObservableObject {
 
     // MARK: - Provider resolution
 
-    nonisolated static let freeProviderID = "copilot"
+    nonisolated static let freeProviderID = "openrouter-free"
 
-    /// Cloud providers that require a Super subscription. GitHub Copilot is the
-    /// free app-tier provider, though it still requires a valid GitHub Copilot
-    /// account sign-in.
+    /// Cloud providers that require a Super subscription. OpenRouter Free is the
+    /// free app-tier provider and uses the user's own OpenRouter API key.
     nonisolated static let proOnlyProviderIDs: Set<String> = [
         "anthropic", "openai", "deepseek", "grok", "mistral", "gemini", "custom", "opencode",
         "openrouter", "groq", "qwen-code", "kimi-code", "longcat"
@@ -574,7 +598,7 @@ final class AgentEngine: ObservableObject {
     }
 
     var availableProviders: [LLMProvider] {
-        var list: [LLMProvider] = [AnthropicProvider(), CopilotProvider(),
+        var list: [LLMProvider] = [AnthropicProvider(),
                                    OpenAICompatibleProvider.openAI, OpenAICompatibleProvider.deepseek,
                                    OpenAICompatibleProvider.grok, OpenAICompatibleProvider.mistral,
                                    OpenAICompatibleProvider.opencode, OpenAICompatibleProvider.openRouterFree,
@@ -582,6 +606,12 @@ final class AgentEngine: ObservableObject {
                                    OpenAICompatibleProvider.groq, OpenAICompatibleProvider.qwenCode,
                                    OpenAICompatibleProvider.kimiCode, OpenAICompatibleProvider.longCat,
                                    GeminiProvider()]
+        // These sign-in paths rely on provider-owned desktop client identities
+        // and private endpoints. They stay available only in explicit internal
+        // builds until the providers approve a third-party integration.
+        #if UNSUPPORTED_PROVIDER_AUTH
+        list.insert(CopilotProvider(), at: min(1, list.count))
+        #endif
         // China storefront: OpenAI is suppressed (Guideline 5 — no MIIT permit).
         if StorefrontRegion.isChinaMainland {
             list.removeAll { $0.id == "openai" }
@@ -602,14 +632,16 @@ final class AgentEngine: ObservableObject {
             #endif
         }
         #endif
-        if let url = URL(string: customBaseURL), !customBaseURL.isEmpty, !customModel.isEmpty {
+        if let url = ProviderEndpointPolicy.validatedBaseURL(customBaseURL), !customModel.isEmpty {
             list.append(OpenAICompatibleProvider.custom(baseURL: url, model: customModel))
         }
         return list
     }
 
     var activeProvider: LLMProvider {
-        availableProviders.first { $0.id == activeProviderID } ?? CopilotProvider()
+        availableProviders.first { $0.id == activeProviderID }
+            ?? availableProviders.first { $0.id == Self.freeProviderID }
+            ?? availableProviders[0]
     }
 
     /// True when the selected provider runs locally (no network, no API key).
@@ -704,8 +736,14 @@ final class AgentEngine: ObservableObject {
     var hasProviderKey: Bool {
         let id = activeProvider.id
         if id == "ondevice" || Self.localProviderIDs.contains(id) { return true }   // local / Apple models — no API key required
-        if id == "copilot" { return CopilotAuth.shared.isSignedIn }
-        if OAuthManager.shared.isSignedIn(id) { return true }
+        if id == "copilot" {
+            #if UNSUPPORTED_PROVIDER_AUTH
+            return CopilotAuth.shared.isSignedIn
+            #else
+            return false
+            #endif
+        }
+        if OAuthConfig.builtin(for: id) != nil, OAuthManager.shared.isSignedIn(id) { return true }
         let credentialID = ProviderCredentials.keychainProviderID(for: id)
         return !(Keychain.get(Keychain.providerKey(credentialID)) ?? "").isEmpty
     }
@@ -825,9 +863,7 @@ final class AgentEngine: ObservableObject {
             items.append(.init(kind: .token, label: "Sign in to GitHub"))
         }
         if !hasProviderKey {
-            items.append(.init(kind: .ai, label: activeProvider.id == "copilot"
-                               ? "Choose an AI assistant (GitHub Copilot)"
-                               : "Choose an AI assistant"))
+            items.append(.init(kind: .ai, label: "Choose an AI assistant"))
         }
         return items
     }
@@ -847,7 +883,7 @@ final class AgentEngine: ObservableObject {
         }
         let iap = IAPManager.shared
         guard iap.isPro || !isCurrentProviderProOnly else {
-            lastError = "\(activeProvider.displayName) requires Website Commander Super. Free users can use GitHub Copilot after signing in."
+            lastError = "\(activeProvider.displayName) requires Website Commander Super. Free users can switch to OpenRouter Free."
             return false
         }
         // With smart routing on, runLoop can resolve a *remote* provider even when
@@ -1098,6 +1134,52 @@ final class AgentEngine: ObservableObject {
         send(prompt)
     }
 
+    /// Routes the public `siteagent://` automation links without executing model
+    /// work automatically. Chat links select a workspace and prefill the composer;
+    /// preview links select a workspace and open its preview.
+    @discardableResult
+    func handleDeepLink(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "siteagent",
+              let route = url.host?.lowercased(),
+              route == "chat" || route == "preview" else {
+            return false
+        }
+
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let requestedWorkspace = query.first(where: { $0.name == "workspace" })?.value {
+            selectWorkspace(named: requestedWorkspace)
+        }
+
+        deepLinkDismissRequest &+= 1
+        if route == "chat" {
+            if let prompt = query.first(where: { $0.name == "prompt" })?.value?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty {
+                prefilledPrompt = String(prompt.prefix(20_000))
+            }
+            requestedTab = .agent
+        } else {
+            requestedTab = .preview
+        }
+        return true
+    }
+
+    private func selectWorkspace(named requestedName: String) {
+        let name = requestedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let lowered = name.lowercased()
+        if let exact = workspaces.first(where: {
+            $0.name.lowercased() == lowered || $0.slug.lowercased() == lowered
+        }) {
+            selectWorkspace(exact)
+            return
+        }
+        let partial = workspaces.filter {
+            $0.name.localizedCaseInsensitiveContains(name)
+                || $0.slug.localizedCaseInsensitiveContains(name)
+        }
+        if partial.count == 1 { selectWorkspace(partial[0]) }
+    }
+
     func startGuidedDemo() {
         guard !commitInFlight else {
             lastError = "Wait for the current commit to finish before starting the demo."
@@ -1346,13 +1428,19 @@ final class AgentEngine: ObservableObject {
         
         if smartRoutingEnabled {
             let hasClaude = !(Keychain.get(Keychain.providerKey("anthropic")) ?? "").isEmpty
-                || OAuthManager.shared.isSignedIn("anthropic")
+                || (OAuthConfig.builtin(for: "anthropic") != nil
+                    && OAuthManager.shared.isSignedIn("anthropic"))
+            #if UNSUPPORTED_PROVIDER_AUTH
             let hasCopilot = CopilotAuth.shared.isSignedIn
+            #else
+            let hasCopilot = false
+            #endif
             let hasDeepSeek = !(Keychain.get(Keychain.providerKey("deepseek")) ?? "").isEmpty
             // China storefront: never route to OpenAI (Guideline 5 suppression).
             let hasOpenAI = !StorefrontRegion.isChinaMainland
                 && (!(Keychain.get(Keychain.providerKey("openai")) ?? "").isEmpty
-                    || OAuthManager.shared.isSignedIn("openai"))
+                    || (OAuthConfig.builtin(for: "openai") != nil
+                        && OAuthManager.shared.isSignedIn("openai")))
             let hasGemini = !(Keychain.get(Keychain.providerKey("gemini")) ?? "").isEmpty
             let hasGrok = !(Keychain.get(Keychain.providerKey("grok")) ?? "").isEmpty
             let hasMistral = !(Keychain.get(Keychain.providerKey("mistral")) ?? "").isEmpty
@@ -1414,7 +1502,7 @@ final class AgentEngine: ObservableObject {
         // unaffected and still always run the tool loop.
         if !provider.capabilities(for: model).supportsTools && (activeOperationState?.requestedMutation ?? false) {
             state = .failed
-            lastError = "\(provider.displayName) can answer questions but can't edit your site. Pick a tool-capable model (Claude, GitHub Copilot, or an on-device model) to make changes."
+            lastError = "\(provider.displayName) can answer questions but can't edit your site. Pick a tool-capable model (Claude, Gemini, or an on-device model) to make changes."
             saveCurrentConversation()
             return
         }

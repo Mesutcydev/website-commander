@@ -164,6 +164,18 @@ struct SitesManagerView: View {
                 engine.requestedConnectWizard = false
                 showConnectWizard = true
             }
+            .onChange(of: engine.deepLinkDismissRequest) { _, _ in
+                showAddWorkspace = false
+                showConnectWizard = false
+                showAddWebsiteChoice = false
+                showSitePicker = false
+                editingWorkspace = nil
+                showPaywall = false
+                pendingDelete = nil
+                showSettings = false
+                deploymentSettingsPresented = false
+                deploymentSettingsRoute = nil
+            }
             .confirmationDialog("Delete “\(pendingDelete?.name ?? "")”?",
                                 isPresented: Binding(get: { pendingDelete != nil },
                                                      set: { if !$0 { pendingDelete = nil } }),

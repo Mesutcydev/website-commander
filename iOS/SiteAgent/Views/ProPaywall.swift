@@ -30,7 +30,7 @@ enum PaywallContext {
         case .inspector:
             return "Inspect console, network and elements, then let the agent fix bugs on your live site. Included with Super.".localized
         case .premiumModel:
-            return "Free uses GitHub Copilot only. Super auto-picks the best model — Claude, Gemini and more — for every task.".localized
+            return "Free uses OpenRouter Free. Super auto-picks the best model — Claude, Gemini and more — for every task.".localized
         case .firstShip:
             return "You just deployed a change with AI. Unlock unlimited builds and every model to keep the momentum going.".localized
         case .switchToYearly:
@@ -212,7 +212,7 @@ struct ProPaywall: View {
     }
 
     private var purchaseNotice: String {
-        let safetyNotice = "Website Commander Super unlocks app features. Third-party AI providers and GitHub Copilot may require your own account, subscription, or API key. AI models can make mistakes; review and test all code before deployment.".localized
+        let safetyNotice = "Website Commander Super unlocks app features. Third-party AI providers may require your own account, subscription, or API key. AI models can make mistakes; review and test all code before deployment.".localized
 
         if selectedProductID == IAPManager.ProductID.monthly {
             return String(format: "Website Commander Super Monthly is an auto-renewable monthly subscription. After any eligible free trial, it renews at %@/month unless cancelled in Apple ID settings at least 24 hours before the period ends. %@".localized, monthlyPriceString, safetyNotice)
@@ -469,7 +469,7 @@ struct ProPaywall: View {
                             ComparisonRowItem(
                                 icon: "cpu",
                                 title: "Every top AI model",
-                                free: "GitHub Copilot only",
+                                free: "OpenRouter Free",
                                 pro: "Best model auto-picked per task",
                                 isLast: false
                             )
@@ -490,7 +490,7 @@ struct ProPaywall: View {
                             ComparisonRowItem(
                                 icon: "gauge.with.dots.needle.bottom.50percent",
                                 title: "Stay in control of spend",
-                                free: "Copilot · $0",
+                                free: "Free models · $0",
                                 pro: "Live cost meter + per-session cap",
                                 isLast: true
                             )

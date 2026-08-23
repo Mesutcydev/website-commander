@@ -412,44 +412,38 @@ struct HealthDashboardView: View {
                         .foregroundStyle(.purple)
                     
                     let pid = engine.activeProviderID
-                    if pid == "copilot" {
-                        Text("Copilot usage is fully covered by your subscription plan.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        let prompt = engine.promptTokens(for: pid)
-                        let completion = engine.completionTokens(for: pid)
-                        let cost = engine.estimatedCost(for: pid)
-                        
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("Provider")
-                                Spacer()
-                                Text(engine.activeProvider.displayName).fontWeight(.semibold)
-                            }
-                            HStack {
-                                Text("Prompt Tokens")
-                                Spacer()
-                                Text("\(prompt)").monospacedDigit()
-                            }
-                            HStack {
-                                Text("Completion Tokens")
-                                Spacer()
-                                Text("\(completion)").monospacedDigit()
-                            }
-                            Divider()
-                            HStack {
-                                Text("Accrued Session Cost")
-                                    .fontWeight(.bold)
-                                Spacer()
-                                Text(String(format: "$%.4f", cost))
-                                    .font(.headline)
-                                    .monospacedDigit()
-                                    .foregroundStyle(Theme.brand)
-                            }
+                    let prompt = engine.promptTokens(for: pid)
+                    let completion = engine.completionTokens(for: pid)
+                    let cost = engine.estimatedCost(for: pid)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Provider")
+                            Spacer()
+                            Text(engine.activeProvider.displayName).fontWeight(.semibold)
                         }
-                        .font(.subheadline)
+                        HStack {
+                            Text("Prompt Tokens")
+                            Spacer()
+                            Text("\(prompt)").monospacedDigit()
+                        }
+                        HStack {
+                            Text("Completion Tokens")
+                            Spacer()
+                            Text("\(completion)").monospacedDigit()
+                        }
+                        Divider()
+                        HStack {
+                            Text("Accrued Session Cost")
+                                .fontWeight(.bold)
+                            Spacer()
+                            Text(String(format: "$%.4f", cost))
+                                .font(.headline)
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.brand)
+                        }
                     }
+                    .font(.subheadline)
                 }
                 .padding()
                 .cardSurface()

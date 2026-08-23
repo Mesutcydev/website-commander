@@ -199,9 +199,9 @@ enum Theme {
     /// Clear-Glass / pre-slate redesign.
     static let defaultAccent: Accent = .emerald
 
-    /// Flat native cards — the original Command Center look. Clear Glass stays
+    /// Liquid Glass is the default surface skin. Classic flat cards stay
     /// available in Settings as an opt-in.
-    static let defaultSkin: AppSkin = .classic
+    static let defaultSkin: AppSkin = .clearGlass
 
     /// The persisted accent choice (raw string under "appAccent"). The reactive
     /// driver is `AgentEngine.accent` — it writes this key and fires

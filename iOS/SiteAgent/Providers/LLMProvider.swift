@@ -218,3 +218,33 @@ enum LLMError: LocalizedError {
         }
     }
 }
+
+/// Produces a short, user-safe provider error without reflecting arbitrary
+/// response bodies, prompts, headers, or credentials into the UI and logs.
+enum ProviderErrorSanitizer {
+    static func message(from data: Data, fallback: String = "The provider rejected the request.") -> String {
+        let parsed = (try? JSONSerialization.jsonObject(with: data))
+            .flatMap(extractMessage(from:))
+        let candidate = parsed ?? fallback
+        let singleLine = candidate
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+        let redacted = SecretRedactor.redact(PrivacyRedactor.redact(singleLine))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return String((redacted.isEmpty ? fallback : redacted).prefix(240))
+    }
+
+    private static func extractMessage(from value: Any) -> String? {
+        if let dictionary = value as? [String: Any] {
+            if let error = dictionary["error"], let nested = extractMessage(from: error) {
+                return nested
+            }
+            for key in ["message", "detail", "error_description"] {
+                if let message = dictionary[key] as? String, !message.isEmpty {
+                    return message
+                }
+            }
+        }
+        return nil
+    }
+}

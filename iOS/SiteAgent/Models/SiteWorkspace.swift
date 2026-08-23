@@ -10,6 +10,30 @@ enum SiteAgentURL {
     }
 }
 
+/// Validates user-entered model endpoints before any credential is attached.
+/// Remote providers must use TLS. Plain HTTP is accepted only for loopback
+/// development servers, which never leave the device running the app.
+enum ProviderEndpointPolicy {
+    static func validatedBaseURL(_ rawValue: String) -> URL? {
+        let raw = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty,
+              let components = URLComponents(string: raw),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(),
+              components.user == nil,
+              components.password == nil else {
+            return nil
+        }
+        if scheme == "https" { return components.url }
+        guard scheme == "http", isLoopback(host) else { return nil }
+        return components.url
+    }
+
+    private static func isLoopback(_ host: String) -> Bool {
+        host == "localhost" || host == "127.0.0.1" || host == "::1"
+    }
+}
+
 enum TechStack: String, Codable, CaseIterable, Identifiable {
     case vanillaHTML = "Vanilla HTML/JS"
     case hugo = "Hugo"

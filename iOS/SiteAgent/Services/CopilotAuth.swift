@@ -1,6 +1,8 @@
 import Foundation
 import UIKit
 
+#if UNSUPPORTED_PROVIDER_AUTH
+
 /// GitHub Copilot authentication.
 ///
 /// Copilot isn't an API-key provider: you sign in with GitHub's OAuth **device
@@ -97,7 +99,9 @@ final class CopilotAuth {
                 let o = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
 
                 if let token = o["access_token"] as? String {
-                    Keychain.set(token, for: Keychain.copilotGitHub)
+                    guard Keychain.set(token, for: Keychain.copilotGitHub) else {
+                        throw OAuthError.secureStorage
+                    }
                     return
                 }
                 switch o["error"] as? String {
@@ -152,9 +156,13 @@ final class CopilotAuth {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
             throw LLMError.http(code, "Copilot token exchange failed — is Copilot active on this GitHub account?")
         }
-        Keychain.set(token, for: Keychain.copilotAPIToken)
         let exp = (o["expires_at"] as? Double) ?? (Date().timeIntervalSince1970 + 1500)
-        Keychain.set(String(exp), for: Keychain.copilotAPIExpiry)
+        guard Keychain.set(token, for: Keychain.copilotAPIToken),
+              Keychain.set(String(exp), for: Keychain.copilotAPIExpiry) else {
+            signOut()
+            throw OAuthError.secureStorage
+        }
         return token
     }
 }
+#endif

@@ -57,7 +57,7 @@ struct GeminiProvider: LLMProvider {
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw LLMError.http(-1, "no response") }
         guard (200..<300).contains(http.statusCode) else {
-            throw LLMError.http(http.statusCode, String((String(data: data, encoding: .utf8) ?? "").prefix(400)))
+            throw LLMError.http(http.statusCode, ProviderErrorSanitizer.message(from: data))
         }
         
         return try parseResponse(data)
@@ -104,7 +104,7 @@ struct GeminiProvider: LLMProvider {
         guard (200..<300).contains(http.statusCode) else {
             var body = ""
             for try await line in bytes.lines { body += line; if body.count > 800 { break } }
-            throw LLMError.http(http.statusCode, String(body.prefix(400)))
+            throw LLMError.http(http.statusCode, ProviderErrorSanitizer.message(from: Data(body.utf8)))
         }
         onActivity(.connected)
         

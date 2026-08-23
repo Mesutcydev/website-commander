@@ -183,6 +183,9 @@ struct RootView: View {
             tab = requested
             engine.requestedTab = nil
         }
+        .onOpenURL { url in
+            _ = engine.handleDeepLink(url)
+        }
         #if DEBUG
         // Screenshot harness: `SCREENSHOT_PAYWALL=1` renders the paywall full-screen
         // so App Store review screenshots can be captured deterministically. The
