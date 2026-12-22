@@ -1348,7 +1348,7 @@ extension HomeDashboardView {
 
     static var demoCommits: [CommitEntry] {
         [
-            CommitEntry(sha: "b378f20a1b2c3d", message: "Update 2 files…", authorName: "Cesur2000", dateString: "2026-06-27T19:44:00Z", avatarURL: nil),
+            CommitEntry(sha: "b378f20a1b2c3d", message: "Update 2 files…", authorName: "example", dateString: "2026-06-27T19:44:00Z", avatarURL: nil),
             CommitEntry(sha: "30862a7e4f5061", message: "Vamp Remote 1.3.6 (build 14)", authorName: "Mesutcy", dateString: "2026-06-27T10:09:00Z", avatarURL: nil),
             CommitEntry(sha: "8397019b9c0d1e", message: "Vamp Host 3.8.11 (build 35)", authorName: "Mesutcy", dateString: "2026-06-27T09:32:00Z", avatarURL: nil),
             CommitEntry(sha: "615e8a8f7a8b9c", message: "Vamp Host 3.8.10 (build 34)", authorName: "Mesutcy", dateString: "2026-06-27T09:18:00Z", avatarURL: nil),

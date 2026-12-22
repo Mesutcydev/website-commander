@@ -23,7 +23,7 @@ cd "$ROOT"
 
 VARIANT="appstore"          # appstore | pcc
 P8_PATH=""
-GROUP_NAME="${TESTFLIGHT_GROUP:-Mesut Can}"
+GROUP_NAME="${TESTFLIGHT_GROUP:-Internal}"
 APP_ID="${ASC_APP_ID:-6780267869}"
 DERIVED="${DERIVED_DATA_PATH:-$ROOT/Build/DerivedData}"
 ARCHIVE_DIR="$ROOT/Build"

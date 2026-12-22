@@ -21,7 +21,7 @@ final class WorkspaceStatusTests: XCTestCase {
     func testAgentReadyWithoutDeployment() {
         let ws = SiteWorkspace(
             name: "Mesut",
-            gitOwner: "Cesur2000",
+            gitOwner: "ExampleUser",
             gitRepo: "website",
             gitBranch: "main",
             techStack: .vanillaHTML,

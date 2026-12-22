@@ -57,7 +57,7 @@ App Store: archive + upload with Xcode 26. PCC: archive with Xcode 27 beta,
 upload with Xcode 26 + your `.p8`.
 
 ```bash
-cd /Users/air/SiteAgent
+cd <REPO_DIR>
 git checkout cursor/security-remediation-c7e1 && git pull
 
 BUILD_NUMBER=2026070907 ./Scripts/release-build-siteagent.sh
@@ -66,7 +66,7 @@ BUILD_NUMBER=2026070907 ./Scripts/release-build-siteagent.sh
 ```
 
 Defaults: marketing **1.11** (must be > last approved App Store version **1.10**),
-`AuthKey_B7AYY3B2FT.p8`, team `PUH4GMFV56`, Xcode 26 at `~/Downloads/Xcode.app`,
+`AuthKey_<KEY_ID>.p8`, team `<TEAM_ID>`, Xcode 26 at `~/Downloads/Xcode.app`,
 beta at `~/Desktop/Xcode-beta.app`. Override with `MARKETING_VERSION`,
 `RELEASE_XCODE` / `BETA_XCODE` if needed.
 
@@ -116,8 +116,8 @@ git commit -m "Pin SPM dependencies"
 **1.11 (2026071102)** — Clear Glass surface style (authentic iOS 26 Liquid Glass).
 Build 2026071101 (tinted-glass variant) is superseded; ignore it in TestFlight.
 (ASC rejected 1.7 because 1.10 is already approved.)
-On this Mac the ASC key lives at `~/.blitz/asc-agent/AuthKey_BlitzKey.p8`
-(`ASC_KEY_ID=6BYCN78KB9`); pass `KEY_PATH`/`ASC_KEY_ID` to the release script.
+On this Mac the ASC key lives at `<PATH_TO_AUTHKEY_P8>`
+(`ASC_KEY_ID=<KEY_ID>`); pass `KEY_PATH`/`ASC_KEY_ID` to the release script.
 Detach long release runs with `nohup … &` (macOS has no `setsid`; a harness
 timeout otherwise kills the upload mid-flight).
 See also `Documentation/AfterAuditsAudit.md` for the post-remediation audit (all in-repo AA items fixed).

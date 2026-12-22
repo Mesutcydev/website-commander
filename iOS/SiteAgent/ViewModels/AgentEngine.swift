@@ -4196,7 +4196,7 @@ final class AgentEngine: ObservableObject {
         // dashboard so a clean simulator renders the populated UI. Gated like the
         // demo commits/deployments — never compiled into release.
         if AgentEngine.screenshotDemo {
-            let demo = SiteWorkspace(name: "Mesut UK", gitOwner: "cesur2000", gitRepo: "website",
+            let demo = SiteWorkspace(name: "Mesut UK", gitOwner: "example", gitRepo: "website",
                                      gitBranch: "main", techStack: .vanillaHTML,
                                      deployment: .cloudflareWorkers, defaultModel: "",
                                      deploymentConfig: ["liveURL": "https://mesut.uk"])

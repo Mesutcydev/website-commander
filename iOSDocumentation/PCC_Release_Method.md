@@ -44,7 +44,7 @@ of trusting that files were deleted.
 
 ## Release commands
 
-App ID: `6780267869`. Build numbers follow `2026MMDDNN` (NN per upload that day);
+App ID: `<APP_ID>`. Build numbers follow `2026MMDDNN` (NN per upload that day);
 App Store and PCC uploads need **distinct** build numbers under the same
 marketing version.
 
@@ -58,9 +58,9 @@ xcodebuild -project SiteAgent.xcodeproj -scheme SiteAgent -configuration AppStor
 # 2. GATE — must pass before upload:
 ./Scripts/verify-app-store-build.sh Build/SiteAgent.xcarchive/Products/Applications/SiteAgent.app
 # 3. export + upload:
-/Users/m/.blitz/bin/asc xcode export --archive-path Build/SiteAgent.xcarchive \
+asc xcode export --archive-path Build/SiteAgent.xcarchive \
   --export-options .asc/ExportOptions-ipa.plist --ipa-path Build/SiteAgent.ipa
-/Users/m/.blitz/bin/asc publish testflight --app 6780267869 --ipa Build/SiteAgent.ipa --group "Mesut Can" --wait
+asc publish testflight --app <APP_ID> --ipa Build/SiteAgent.ipa --group "<TESTFLIGHT_GROUP>" --wait
 ```
 
 ### PCC TestFlight — REQUIRES Xcode 27
@@ -70,9 +70,9 @@ xcodebuild -project SiteAgent.xcodeproj -scheme SiteAgent -configuration AppStor
 xcodegen generate
 xcodebuild -project SiteAgent.xcodeproj -scheme SiteAgent-PCC -configuration PCC-TestFlight \
   -destination 'generic/platform=iOS' clean archive -archivePath Build/SiteAgent-PCC.xcarchive
-/Users/m/.blitz/bin/asc xcode export --archive-path Build/SiteAgent-PCC.xcarchive \
+asc xcode export --archive-path Build/SiteAgent-PCC.xcarchive \
   --export-options .asc/ExportOptions-ipa.plist --ipa-path Build/SiteAgent-PCC.ipa
-/Users/m/.blitz/bin/asc publish testflight --app 6780267869 --ipa Build/SiteAgent-PCC.ipa --group "<beta group>" --wait
+asc publish testflight --app <APP_ID> --ipa Build/SiteAgent-PCC.ipa --group "<beta group>" --wait
 ```
 
 The PCC archive cannot be built on Xcode 26.x — the `LanguageModel` /

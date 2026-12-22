@@ -6,7 +6,7 @@
 #   --pcc:               archive with Xcode 27 beta, upload with Xcode 26
 #
 # Usage (from the local project folder):
-#   cd /Users/m/Desktop/SiteAgent
+#   cd <REPO_DIR>
 #   BUILD_NUMBER=2026071205 ./Scripts/release-build-siteagent.sh
 #   BUILD_NUMBER=2026071206 ./Scripts/release-build-siteagent.sh --pcc
 #
@@ -75,7 +75,7 @@ done
 MARKETING_VERSION="${MARKETING_VERSION:-2.0}"
 # Distinct build number per upload under the same marketing version.
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
-DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:-PUH4GMFV56}"
+DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:-YOURTEAMID}"
 
 # Prefer the credentials managed by Blitz, while keeping the legacy Downloads
 # location as a fallback for machines that have not configured Blitz yet.

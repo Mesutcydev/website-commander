@@ -92,7 +92,7 @@ final class ConnectWebsiteWizardCoordinatorTests: XCTestCase {
         let engine = AgentEngine()
         let ws = SiteWorkspace(
             name: "Demo",
-            gitOwner: "Cesur2000",
+            gitOwner: "ExampleUser",
             gitRepo: "website",
             gitBranch: "main",
             techStack: .vanillaHTML,
@@ -101,7 +101,7 @@ final class ConnectWebsiteWizardCoordinatorTests: XCTestCase {
         )
         // Don't persist to disk in unit test if save is heavy — exercise matcher API with in-memory list.
         engine.workspaces = [ws]
-        let found = engine.existingWorkspace(owner: "cesur2000", repo: "Website", branch: "MAIN")
+        let found = engine.existingWorkspace(owner: "exampleuser", repo: "Website", branch: "MAIN")
         XCTAssertEqual(found?.id, ws.id)
         XCTAssertNil(engine.existingWorkspace(owner: "other", repo: "website", branch: "main"))
     }

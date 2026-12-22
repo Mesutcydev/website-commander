@@ -11,7 +11,7 @@
     <key>stripSwiftSymbols</key>
     <true/>
     <key>teamID</key>
-    <string>PUH4GMFV56</string>
+    <string>YOURTEAMID</string>
     <key>uploadSymbols</key>
     <true/>
 </dict>
